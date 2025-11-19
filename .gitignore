@@ -1,0 +1,19 @@
+# Node
+node_modules/
+npm-debug.log
+
+# Env
+.env
+env.local
+
+# Terraform
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/terraform.tfstate
+terraform/terraform.tfstate.*
+terraform/lambda/dist.zip
+
+# Docker
+.DS_Store
+*.tar
+
