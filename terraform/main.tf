@@ -43,11 +43,22 @@ resource "aws_cloudwatch_log_metric_filter" "error_filter" {
   }
 }
 
+# data "archive_file" "lambda_package" {
+#  type        = "zip"
+#  source_dir  = "${path.module}/lambda"
+#  output_path = "${path.module}/lambda/dist.zip"
+# }
+
+
+
 data "archive_file" "lambda_package" {
   type        = "zip"
   source_dir  = "${path.module}/lambda"
-  output_path = "${path.module}/lambda/dist.zip"
+  output_path = "${path.module}/lambda-package.zip"
+
+  excludes = ["dist.zip"]
 }
+
 
 data "aws_iam_policy_document" "lambda_assume" {
   statement {
@@ -139,13 +150,14 @@ resource "aws_cloudwatch_log_group" "lambda_logs" {
   }
 }
 
-resource "aws_lambda_permission" "allow_cw_alarm" {
-  statement_id  = "AllowExecutionFromCloudWatchAlarm"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.error_notifier.function_name
-  principal     = "events.amazonaws.com"
-  source_arn    = aws_cloudwatch_metric_alarm.error_alarm.arn
-}
+# resource "aws_lambda_permission" "allow_cw_alarm" {
+#  statement_id  = "AllowExecutionFromCloudWatchAlarm"
+#  action        = "lambda:InvokeFunction"
+#  function_name = aws_lambda_function.error_notifier.function_name
+#  principal     = "events.amazonaws.com"
+#  source_arn    = aws_cloudwatch_metric_alarm.error_alarm.arn
+#}
+
 
 resource "aws_cloudwatch_metric_alarm" "error_alarm" {
   alarm_name          = "${local.project_name}-error-alarm"
@@ -155,15 +167,48 @@ resource "aws_cloudwatch_metric_alarm" "error_alarm" {
   datapoints_to_alarm = 1
   threshold           = 1
   treat_missing_data  = "notBreaching"
-  metric_name         = aws_cloudwatch_log_metric_filter.error_filter.metric_transformation[0].name
-  namespace           = aws_cloudwatch_log_metric_filter.error_filter.metric_transformation[0].namespace
-  statistic           = "Sum"
-  period              = 60
 
-  alarm_actions = [aws_lambda_function.error_notifier.arn]
+  metric_name = aws_cloudwatch_log_metric_filter.error_filter.metric_transformation[0].name
+  namespace   = aws_cloudwatch_log_metric_filter.error_filter.metric_transformation[0].namespace
+  statistic   = "Sum"
+  period      = 60
 
   tags = {
     Project = local.project_name
   }
 }
+
+# EventBridge detects when the alarm enters the ALARM state
+resource "aws_cloudwatch_event_rule" "alarm_state_change" {
+  name        = "${var.project_name}-alarm-state-change"
+  description = "Detects CloudWatch alarm state changes"
+
+  event_pattern = jsonencode({
+    source      = ["aws.cloudwatch"]
+    detail-type = ["CloudWatch Alarm State Change"]
+    resources   = [aws_cloudwatch_metric_alarm.error_alarm.arn]
+    detail = {
+      state = {
+        value = ["ALARM"]
+      }
+    }
+  })
+}
+
+# Send matching alarm events to Lambda
+resource "aws_cloudwatch_event_target" "lambda_target" {
+  rule      = aws_cloudwatch_event_rule.alarm_state_change.name
+  target_id = "InvokeAlarmHandler"
+  arn       = aws_lambda_function.error_notifier.arn
+}
+
+# Allow EventBridge to invoke Lambda
+resource "aws_lambda_permission" "allow_eventbridge" {
+  statement_id  = "AllowExecutionFromEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.error_notifier.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.alarm_state_change.arn
+}
+
 

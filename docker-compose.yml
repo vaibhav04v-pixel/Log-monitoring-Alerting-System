@@ -1,4 +1,3 @@
-version: "3.9"
 
 services:
   logs-app:
@@ -11,4 +10,38 @@ services:
       - LOG_LEVEL=info
     ports:
       - "3000:3000"
+   
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# version: "3.9"
+
+# services:
+#   logs-app:
+#     build: .
+#     image: logs-app:latest
+#     container_name: logs-app
+#     environment:
+#       - PORT=3000
+#       - SERVICE_NAME=log-writer
+#       - LOG_LEVEL=info
+#     ports:
+#       - "3000:3000"
 
